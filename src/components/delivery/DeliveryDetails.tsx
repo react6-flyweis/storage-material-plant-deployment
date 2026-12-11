@@ -37,6 +37,7 @@ import EditDeliveryModal from "./EditDeliveryModal";
 import ContactPocModal from "./ContactPocModal";
 import SendReminderModal from "./SendReminderModal";
 import DeliveryStaffCard from "./DeliveryStaffCard";
+import AssignDeliveryStaffDialog, { type DeliveryStaffSlot } from "./AssignDeliveryStaffDialog";
 import DeliveryDocumentsModal from "./DeliveryDocumentsModal";
 import { useDeliveryStatusUpdate } from "./useDeliveryStatusUpdate";
 import { type ProjectDeliveryResponse, downloadDeliveryPdf } from "@/redux/api/deliveriesApi";
@@ -223,6 +224,7 @@ const DeliveryDetails: React.FC<DeliveryDetailsProps> = ({
 
   // Modal States
   const [activeModal, setActiveModal] = useState<string | null>(null);
+  const [assignSlot, setAssignSlot] = useState<DeliveryStaffSlot | null>(null);
   const [rescheduleData, setRescheduleData] = useState<{ date: string; timeWindowStart: string; timeWindowEnd: string } | null>(null);
   const [lastUpdatedStatusLabel, setLastUpdatedStatusLabel] = useState<string>("");
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
@@ -597,6 +599,11 @@ const DeliveryDetails: React.FC<DeliveryDetailsProps> = ({
             projectManager={delivery?.projectManager}
             installer={delivery?.installer}
             staffReminder={delivery?.staffReminder}
+            onAssign={
+              isFinalStatus(delivery?.status) || (delivery?.status || "").toLowerCase() === "cancelled"
+                ? undefined
+                : setAssignSlot
+            }
           />
 
           {showQuickActions && (() => {
@@ -713,6 +720,13 @@ const DeliveryDetails: React.FC<DeliveryDetailsProps> = ({
         newDate={rescheduleData ? new Date(rescheduleData.date + "T00:00:00Z").toLocaleDateString("en-US", { month: "long", day: "numeric" }) : undefined}
         timeWindow={rescheduleData ? `${rescheduleData.timeWindowStart} – ${rescheduleData.timeWindowEnd}` : undefined}
         contact={delivery?.receivingPocDetails?.receivingPoc || delivery?.formDetails?.receivingPoc || "Site Manager"}
+      />
+      <AssignDeliveryStaffDialog
+        slot={assignSlot}
+        onClose={() => setAssignSlot(null)}
+        deliveryId={deliveryId}
+        deliveryNumber={delivery?.deliveryNumber}
+        current={assignSlot ? delivery?.[assignSlot] : null}
       />
       <EditDeliveryModal
         isOpen={activeModal === "edit"}
