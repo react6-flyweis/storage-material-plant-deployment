@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { useForm, Controller, type SubmitHandler } from "react-hook-form";
+import { useForm, Controller, FormProvider, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import {
@@ -19,6 +19,7 @@ import {
   Send,
   Save,
   Plus,
+  Users,
 } from "lucide-react";
 import LoadPlanningHeader from "./LoadPlanningHeader";
 import CarrierFilterModal from "../CarrierFilterModal";
@@ -30,7 +31,18 @@ import CardHeader from "../../common_component/CardHeader";
 import LocationSelector from "../../common_component/LocationSelector";
 import { useGetFreightAutofillQuery } from "@/redux/api/shipperApi";
 import { useGetPlantCarriersQuery, useCreatePlantDeliveryMutation, useSendFreightBidsMutation } from "@/redux/api/logisticsApi";
-import { useGetProjectDeliveryQuery, useGetProjectDeliveriesListQuery } from "@/redux/api/deliveriesApi";
+import {
+  useGetProjectDeliveryQuery,
+  useGetProjectDeliveriesListQuery,
+  useUpdateDeliveryDetailsMutation,
+  type DeliveryStaffContact,
+  type StaffReminder,
+} from "@/redux/api/deliveriesApi";
+import DeliveryStaffFields, {
+  buildDeliveryStaffPayload,
+  deliveryStaffShape,
+  getDeliveryStaffFormValues,
+} from "@/components/delivery/DeliveryStaffFields";
 import { UploadFileDialog } from "@/components/upload-file-dialog";
 
 const parseDimensions = (input: string) => {
@@ -126,6 +138,7 @@ const freightFormSchema = z.object({
   ),
   specialRequirements: z.string().optional().or(z.literal("")),
   additionalNotes: z.string().optional().or(z.literal("")),
+  ...deliveryStaffShape,
 }).refine(
   (data) => {
     if (!data.pickupDate || !data.deliveryDate) return true;
@@ -185,6 +198,9 @@ interface DeliveryItem {
   additionalNotes?: string;
   remarks?: string;
   documentUrl?: string;
+  projectManager?: DeliveryStaffContact | null;
+  installer?: DeliveryStaffContact | null;
+  staffReminder?: StaffReminder | null;
 }
 
 interface Step7FreightSelectionProps {
@@ -195,6 +211,10 @@ interface Step7FreightSelectionProps {
   savedDeliveryId: string | null;
   setSavedDeliveryId: (id: string | null) => void;
 }
+
+/** Drafts have not gone to carriers yet, so their details can still be edited here. */
+const isDraftStatus = (status?: string) =>
+  (status || "").toLowerCase().replace(/[\s_-]+/g, "") === "draft";
 
 const Step7FreightSelection: React.FC<Step7FreightSelectionProps> = ({
   onOpenFilter,
@@ -219,6 +239,8 @@ const Step7FreightSelection: React.FC<Step7FreightSelectionProps> = ({
   const [selectedType, setSelectedType] = useState<"existing" | "new" | null>("new");
 
   const hasDeliveries = !!(deliveriesData && deliveriesData.deliveries && deliveriesData.deliveries.length > 0);
+  const selectedDelivery = deliveriesData?.deliveries?.find((d: DeliveryItem) => d._id === savedDeliveryId);
+  const isEditingDraft = selectedType === "existing" && isDraftStatus(selectedDelivery?.status);
 
   const [prevHasDeliveries, setPrevHasDeliveries] = useState<boolean | null>(null);
   if (isSuccess && hasDeliveries !== prevHasDeliveries) {
@@ -234,18 +256,12 @@ const Step7FreightSelection: React.FC<Step7FreightSelectionProps> = ({
     setPrevSavedDeliveryId(savedDeliveryId);
     if (savedDeliveryId) {
       setSelectedType("existing");
-      setShowForm(false);
+      const saved = deliveriesData?.deliveries?.find((d: DeliveryItem) => d._id === savedDeliveryId);
+      setShowForm(isDraftStatus(saved?.status));
     }
   }
 
-  const {
-    control,
-    handleSubmit,
-    formState: { errors },
-    reset,
-    getValues,
-    watch,
-  } = useForm({
+  const methods = useForm({
     resolver: zodResolver(freightFormSchema),
     defaultValues: {
       description: "Project outbound freight",
@@ -269,8 +285,17 @@ const Step7FreightSelection: React.FC<Step7FreightSelectionProps> = ({
       pickupContactPhone: "",
       specialRequirements: "",
       additionalNotes: "",
+      ...getDeliveryStaffFormValues(),
     },
   });
+  const {
+    control,
+    handleSubmit,
+    formState: { errors },
+    reset,
+    getValues,
+    watch,
+  } = methods;
 
   useEffect(() => {
     if (autofillData && selectedType === "new" && !savedDeliveryId) {
@@ -296,6 +321,7 @@ const Step7FreightSelection: React.FC<Step7FreightSelectionProps> = ({
         pickupContactPhone: "",
         specialRequirements: "",
         additionalNotes: "",
+        ...getDeliveryStaffFormValues(),
       });
     }
   }, [autofillData, reset, selectedType, savedDeliveryId]);
@@ -304,7 +330,7 @@ const Step7FreightSelection: React.FC<Step7FreightSelectionProps> = ({
 
   const handleSelectDelivery = (delivery: DeliveryItem) => {
     setSavedDeliveryId(delivery._id);
-    setShowForm(false);
+    setShowForm(isDraftStatus(delivery.status));
 
     // Parse dimensions if nested
     let dimensionsStr = "";
@@ -337,6 +363,7 @@ const Step7FreightSelection: React.FC<Step7FreightSelectionProps> = ({
       pickupContactPhone: delivery.pickupContactPhone || delivery.poc?.pickupContactPhone || "",
       specialRequirements: delivery.specialRequirements || "",
       additionalNotes: delivery.additionalNotes || delivery.remarks || "",
+      ...getDeliveryStaffFormValues(delivery),
     });
 
     if (delivery.documentUrl) {
@@ -419,6 +446,7 @@ const Step7FreightSelection: React.FC<Step7FreightSelectionProps> = ({
       specialRequirements: data.specialRequirements,
       additionalNotes: data.additionalNotes,
       documentUrl: uploadedFiles[0]?.url || "",
+      ...buildDeliveryStaffPayload(data),
     };
     onOpenReview(finalData, selectedCarrierIds);
   };
@@ -444,6 +472,7 @@ const Step7FreightSelection: React.FC<Step7FreightSelectionProps> = ({
       specialRequirements: data.specialRequirements,
       additionalNotes: data.additionalNotes,
       documentUrl: uploadedFiles[0]?.url || "",
+      ...buildDeliveryStaffPayload(data),
     };
     onSaveDraft(finalData);
   };
@@ -546,6 +575,7 @@ const Step7FreightSelection: React.FC<Step7FreightSelectionProps> = ({
   );
 
   return (
+    <FormProvider {...methods}>
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <div className="lg:col-span-8 space-y-8">
         {/* Available Deliveries Section */}
@@ -598,6 +628,7 @@ const Step7FreightSelection: React.FC<Step7FreightSelectionProps> = ({
                       pickupContactPhone: "",
                       specialRequirements: "",
                       additionalNotes: "",
+                      ...getDeliveryStaffFormValues(),
                     });
                     setUploadedFiles([]);
                   }
@@ -703,6 +734,12 @@ const Step7FreightSelection: React.FC<Step7FreightSelectionProps> = ({
         {/* Form and Selection States */}
         {selectedType !== null && showForm && (
           <>
+            {isEditingDraft && (
+              <div className="rounded-[14px] border border-[#FFEAA6] bg-[#FFF9E6] px-4 py-3 text-sm text-[#7A5200]">
+                Editing draft <strong>{selectedDelivery?.deliveryNumber || ""}</strong>. Save it as a draft or
+                send it to carriers to keep your changes.
+              </div>
+            )}
             {/* Load Details Card */}
             <div className="bg-white rounded-[20px] border border-gray-100 shadow-sm p-4 md:p-6 space-y-8">
               <CardHeader
@@ -1222,6 +1259,18 @@ const Step7FreightSelection: React.FC<Step7FreightSelectionProps> = ({
                 />
               </div>
             </div>
+
+            {/* Delivery Staff & Reminders Card */}
+            <div className="bg-white rounded-[20px] border border-gray-100 shadow-sm p-4 md:p-6 space-y-8">
+              <CardHeader
+                icon={<Users />}
+                title="Delivery Staff & Reminders"
+                subtitle="Who gets reminded before this delivery, and when"
+                iconBgColor="bg-[#F3E5F5]"
+                iconColor="text-[#9C27B0]"
+              />
+              <DeliveryStaffFields />
+            </div>
           </>
         )}
         {selectedType === null && (
@@ -1243,7 +1292,7 @@ const Step7FreightSelection: React.FC<Step7FreightSelectionProps> = ({
             <Button
               variant="blueFilled"
               onClick={
-                selectedType === "existing"
+                selectedType === "existing" && !isEditingDraft
                   ? () => {
                     const values = getValues() as FreightFormValues;
                     handleSendToCarriers(values);
@@ -1256,7 +1305,7 @@ const Step7FreightSelection: React.FC<Step7FreightSelectionProps> = ({
               <Send size={18} className="mr-3" />
               Send to {selectedCarrierIds.length} Carriers
             </Button>
-            {selectedType === "new" && (
+            {(selectedType === "new" || isEditingDraft) && (
               <Button
                 variant="white"
                 className="w-full"
@@ -1277,6 +1326,7 @@ const Step7FreightSelection: React.FC<Step7FreightSelectionProps> = ({
         </div>
       )}
     </div>
+    </FormProvider>
   );
 };
 
@@ -1286,6 +1336,14 @@ const FreightSelectionView: React.FC = () => {
   const { data: autofillData } = useGetFreightAutofillQuery(projectId || "");
   const [createPlantDelivery, { isLoading: isSubmitting }] = useCreatePlantDeliveryMutation();
   const [sendFreightBids, { isLoading: isSendingBids }] = useSendFreightBidsMutation();
+  const [updateDeliveryDetails] = useUpdateDeliveryDetailsMutation();
+
+  /** PM, installer and reminder schedule from the form. */
+  const getStaffFields = (values: FreightFormData) => ({
+    ...(values.projectManager ? { projectManager: values.projectManager } : {}),
+    ...(values.installer ? { installer: values.installer } : {}),
+    ...(values.staffReminder ? { staffReminder: values.staffReminder } : {}),
+  });
 
   const [savedDeliveryId, setSavedDeliveryId] = useState<string | null>(null);
   const { data: projectDeliveryData } = useGetProjectDeliveryQuery(projectId || "", {
@@ -1397,6 +1455,7 @@ const FreightSelectionView: React.FC = () => {
         specialRequirements: values.specialRequirements || undefined,
         additionalNotes: values.additionalNotes || undefined,
         status: "draft",
+        ...getStaffFields(values),
       };
 
       if (!savedDeliveryId) {
@@ -1405,6 +1464,12 @@ const FreightSelectionView: React.FC = () => {
         if (createdId) {
           setSavedDeliveryId(createdId);
         }
+      } else {
+        // Editing a draft: save every edited field, not just staff.
+        const fields: Partial<typeof payload> = { ...payload };
+        delete fields.leadId;
+        delete fields.status;
+        await updateDeliveryDetails({ deliveryId: savedDeliveryId, body: fields }).unwrap();
       }
 
       setIsDraftSuccessModalOpen(true);
@@ -1447,6 +1512,7 @@ const FreightSelectionView: React.FC = () => {
         specialRequirements: pendingFormData.specialRequirements || undefined,
         additionalNotes: pendingFormData.additionalNotes || undefined,
         status: "active",
+        ...getStaffFields(pendingFormData),
       };
 
       let currentDeliveryId = savedDeliveryId;
@@ -1457,6 +1523,12 @@ const FreightSelectionView: React.FC = () => {
           currentDeliveryId = createdId;
           setSavedDeliveryId(createdId);
         }
+      } else {
+        // Editing a draft: save the edited details before inviting carriers.
+        const fields: Partial<typeof payload> = { ...payload };
+        delete fields.leadId;
+        delete fields.status;
+        await updateDeliveryDetails({ deliveryId: currentDeliveryId, body: fields }).unwrap();
       }
 
       const sendRes = (await sendFreightBids({

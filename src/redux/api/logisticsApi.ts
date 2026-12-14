@@ -1,6 +1,7 @@
 import { createApi } from "../utils/createApi";
 
 import type { ApiResponse } from "./apiResponse";
+import type { DeliveryStaffContact, StaffReminder } from "./deliveriesApi";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 export interface PlantVendor {
@@ -247,6 +248,9 @@ export interface CreatePlantDeliveryRequest {
   specialRequirements?: string;
   additionalNotes?: string;
   status?: string;
+  projectManager?: DeliveryStaffContact;
+  installer?: DeliveryStaffContact;
+  staffReminder?: StaffReminder;
   selectedCarrierBidId?: string | null;
 }
 
