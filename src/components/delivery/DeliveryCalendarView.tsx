@@ -274,9 +274,7 @@ const DeliveryCalendarView: React.FC = () => {
   const [isRescheduleModalOpen, setIsRescheduleModalOpen] = useState(false);
   const [isMarkDeliveredModalOpen, setIsMarkDeliveredModalOpen] = useState(false);
   const [isRescheduleSuccessOpen, setIsRescheduleSuccessOpen] = useState(false);
-  const [isReminderSuccessOpen, setIsReminderSuccessOpen] = useState(false);
   const [isSendReminderOpen, setIsSendReminderOpen] = useState(false);
-  const [reminderSuccessText, setReminderSuccessText] = useState("Reminder Sent Successfully");
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [activeDeliveryId, setActiveDeliveryId] = useState<string>("");
   const [selectedDeliveryForModal, setSelectedDeliveryForModal] = useState<Delivery | null>(null);
@@ -724,18 +722,6 @@ const DeliveryCalendarView: React.FC = () => {
         deliveryId={activeDeliveryId}
         projectName={deliveries.find((d) => d.id === activeDeliveryId)?.project}
         recipientName={deliveries.find((d) => d.id === activeDeliveryId)?.receivingContact}
-        onSuccess={(channelSummary) => {
-          setReminderSuccessText(channelSummary);
-          setIsReminderSuccessOpen(true);
-        }}
-      />
-
-      <SuccessModal
-        isLogoBottom={false}
-        isOpen={isReminderSuccessOpen}
-        onClose={() => setIsReminderSuccessOpen(false)}
-        title={reminderSuccessText}
-        buttonText="Ok"
       />
 
       <style>{`

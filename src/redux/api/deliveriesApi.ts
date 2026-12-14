@@ -26,6 +26,54 @@ export interface SendReminderChannels {
   email: boolean;
   sms: boolean;
   inApp: boolean;
+  /** Project manager and installer sends; `true` = attempted and succeeded. */
+  staff?: {
+    projectManager?: { email?: boolean; sms?: boolean };
+    installer?: { email?: boolean; sms?: boolean };
+  };
+}
+
+/** Project manager or installer stored on a delivery. */
+export interface DeliveryStaffContact {
+  /** Set when picked from the saved-contact directory. */
+  directoryContactId?: string | null;
+  name?: string;
+  /** E.164, e.g. +15551234567 */
+  phone?: string;
+  email?: string;
+}
+
+/** Automated email/SMS reminders to the project manager and installer. */
+export interface StaffReminder {
+  enabled?: boolean;
+  /** 1–60. Used when `dailyUntilDelivery` is true. */
+  daysBeforeStart?: number;
+  /** Remind every day from `daysBeforeStart` through delivery day. */
+  dailyUntilDelivery?: boolean;
+  /** Used only when `dailyUntilDelivery` is false, e.g. [3, 2, 1]. */
+  reminderDayOffsets?: number[];
+  channels?: {
+    email?: boolean;
+    sms?: boolean;
+  };
+}
+
+export type DeliveryStaffRole = "project_manager" | "installer";
+
+export interface SavedDeliveryStaffContact {
+  _id: string;
+  role: DeliveryStaffRole;
+  name: string;
+  phone: string;
+  email: string;
+  lastUsedAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DeliveryStaffContactsParams {
+  role?: DeliveryStaffRole;
+  search?: string;
 }
 
 export interface SendReminderResponse {
@@ -570,6 +618,14 @@ export const deliveriesApi = createApi({
         { type: "DeliveryDetail", id: deliveryId },
       ],
     }),
+    getDeliveryStaffContacts: builder.query<SavedDeliveryStaffContact[], DeliveryStaffContactsParams>({
+      query: (params) => ({
+        url: "/api/plant/delivery-staff-contacts",
+        params,
+      }),
+      transformResponse: (response: ApiResponse<{ contacts: SavedDeliveryStaffContact[] }>) =>
+        response.data?.contacts ?? [],
+    }),
     getDeliveryDocuments: builder.query<DeliveryDocumentsResponse, string>({
       query: (deliveryId) => `/api/plant/deliveries/${deliveryId}/documents`,
       providesTags: (_result, _error, deliveryId) => [
@@ -859,6 +915,9 @@ export interface ProjectDeliveryResponse {
       receivingPocEmail?: string;
       email?: string;
     };
+    projectManager?: DeliveryStaffContact | null;
+    installer?: DeliveryStaffContact | null;
+    staffReminder?: StaffReminder | null;
   };
 }
 
@@ -881,6 +940,7 @@ export const {
   useUpdateDeliveryDetailsMutation,
   useSendDeliveryReminderMutation,
   useGetDeliveryDocumentsQuery,
+  useGetDeliveryStaffContactsQuery,
 } = deliveriesApi;
 
 export async function exportNotificationDetails(
