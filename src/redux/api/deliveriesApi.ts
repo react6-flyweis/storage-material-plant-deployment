@@ -454,6 +454,7 @@ export const deliveriesApi = createApi({
             total: (data as any).total ?? (data as any).deliveries.length,
             page: (data as any).page ?? 1,
             limit: (data as any).limit ?? (data as any).deliveries.length,
+            stats: (data as any).stats,
           };
         }
         if (data && Array.isArray((data as any).requests)) {
@@ -462,6 +463,7 @@ export const deliveriesApi = createApi({
             total: (data as any).total ?? (data as any).requests.length,
             page: (data as any).page ?? 1,
             limit: (data as any).limit ?? (data as any).requests.length,
+            stats: (data as any).stats,
           };
         }
         return {
@@ -676,11 +678,23 @@ export interface PlantDeliveryItem {
   remarks?: string;
 }
 
+export interface PlantDeliveryListStats {
+  draft: number;
+  total: number;
+  scheduled: number;
+  confirmed: number;
+  inTransit: number;
+  delivered: number;
+  delayed: number;
+  cancelled: number;
+}
+
 export interface PlantDeliveriesListResponse {
   deliveries: PlantDeliveryItem[];
   total: number;
   page: number;
   limit: number;
+  stats?: PlantDeliveryListStats;
 }
 
 export interface CalendarDeliveryItem {
