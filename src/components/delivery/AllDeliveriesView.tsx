@@ -23,7 +23,6 @@ import CommonInput from "../common_component/CommonInput";
 import Pagination from "../Pagination";
 import PageWrapper from "../common_component/PageWrapper";
 import {
-  useGetPlantDeliveriesStatsQuery,
   useGetPlantDeliveriesQuery,
   exportPlantDeliveries,
   type PlantDeliveriesQueryParams,
@@ -53,7 +52,6 @@ const StatCard = ({ title, value, icon: Icon, color, bgColor }: any) => (
 const AllDeliveriesView: React.FC = () => {
   const navigate = useNavigate();
   const accessToken = useAppSelector((state) => state.auth.accessToken);
-  const { data: stats } = useGetPlantDeliveriesStatsQuery();
 
   const { data: projectsData } = useGetPlantProjectsQuery({ limit: 100 });
   const { data: customersData } = useGetCustomersQuery({ limit: 100 });
@@ -69,65 +67,6 @@ const AllDeliveriesView: React.FC = () => {
       setToastMessage(null);
     }, 4000);
   };
-
-  const statsData = useMemo(() => [
-    {
-      title: "Draft",
-      value: stats?.draftCount ?? 0,
-      icon: FileText,
-      color: "text-[#D08700]",
-      bgColor: "bg-[#FFF9E6]",
-    },
-    {
-      title: "Total",
-      value: stats?.totalCount ?? 0,
-      icon: Truck,
-      color: "text-[#4A5565]",
-      bgColor: "bg-[#F4F6F8]",
-    },
-    {
-      title: "Scheduled",
-      value: stats?.scheduledCount ?? 0,
-      icon: Calendar,
-      color: "text-[#155DFC]",
-      bgColor: "bg-[#E6F0FF]",
-    },
-    {
-      title: "Confirmed",
-      value: stats?.confirmedCount ?? 0,
-      icon: CheckCircle2,
-      color: "text-[#00C853]",
-      bgColor: "bg-[#E6FFEF]",
-    },
-    {
-      title: "In Transit",
-      value: stats?.inTransitCount ?? 0,
-      icon: Truck,
-      color: "text-[#4A5565]",
-      bgColor: "bg-[#F4F6F8]",
-    },
-    {
-      title: "Delivered",
-      value: stats?.deliveredCount ?? 0,
-      icon: CheckCircle2,
-      color: "text-[#4A5565]",
-      bgColor: "bg-[#F4F6F8]",
-    },
-    {
-      title: "Delayed",
-      value: stats?.delayedCount ?? 0,
-      icon: AlertTriangle,
-      color: "text-[#FF4842]",
-      bgColor: "bg-[#FFE9E9]",
-    },
-    {
-      title: "Cancelled",
-      value: stats?.cancelledCount ?? 0,
-      icon: X,
-      color: "text-[#FF4842]",
-      bgColor: "bg-[#FFE9E9]",
-    },
-  ], [stats]);
 
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -176,6 +115,68 @@ const AllDeliveriesView: React.FC = () => {
   }, [currentPage, itemsPerPage, searchTerm, filters]);
 
   const { data: deliveriesData, isLoading } = useGetPlantDeliveriesQuery(queryParams);
+
+  const statsData = useMemo(() => {
+    const listStats = deliveriesData?.stats;
+    return [
+      {
+        title: "Draft",
+        value: listStats?.draft ?? 0,
+        icon: FileText,
+        color: "text-[#D08700]",
+        bgColor: "bg-[#FFF9E6]",
+      },
+      {
+        title: "Total",
+        value: listStats?.total ?? 0,
+        icon: Truck,
+        color: "text-[#4A5565]",
+        bgColor: "bg-[#F4F6F8]",
+      },
+      {
+        title: "Scheduled",
+        value: listStats?.scheduled ?? 0,
+        icon: Calendar,
+        color: "text-[#155DFC]",
+        bgColor: "bg-[#E6F0FF]",
+      },
+      {
+        title: "Confirmed",
+        value: listStats?.confirmed ?? 0,
+        icon: CheckCircle2,
+        color: "text-[#00C853]",
+        bgColor: "bg-[#E6FFEF]",
+      },
+      {
+        title: "In Transit",
+        value: listStats?.inTransit ?? 0,
+        icon: Truck,
+        color: "text-[#4A5565]",
+        bgColor: "bg-[#F4F6F8]",
+      },
+      {
+        title: "Delivered",
+        value: listStats?.delivered ?? 0,
+        icon: CheckCircle2,
+        color: "text-[#4A5565]",
+        bgColor: "bg-[#F4F6F8]",
+      },
+      {
+        title: "Delayed",
+        value: listStats?.delayed ?? 0,
+        icon: AlertTriangle,
+        color: "text-[#FF4842]",
+        bgColor: "bg-[#FFE9E9]",
+      },
+      {
+        title: "Cancelled",
+        value: listStats?.cancelled ?? 0,
+        icon: X,
+        color: "text-[#FF4842]",
+        bgColor: "bg-[#FFE9E9]",
+      },
+    ];
+  }, [deliveriesData?.stats]);
 
   const [sortConfig, setSortConfig] = useState<{
     key: string;
