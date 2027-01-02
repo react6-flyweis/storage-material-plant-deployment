@@ -13,20 +13,36 @@ import { formatMessageTime, formatMessageDateHeader } from "./types";
 interface ChatMessageListProps {
   messages: TeamMessage[];
   isLoadingHistory: boolean;
+  isFetchingOlder?: boolean;
   currentUserId?: string;
   currentUserName?: string;
   messagesEndRef: React.RefObject<HTMLDivElement | null>;
+  scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
+  onScroll?: React.UIEventHandler<HTMLDivElement>;
 }
 
 export const ChatMessageList: React.FC<ChatMessageListProps> = ({
   messages,
   isLoadingHistory,
+  isFetchingOlder = false,
   currentUserId,
   currentUserName,
   messagesEndRef,
+  scrollContainerRef,
+  onScroll,
 }) => {
   return (
-    <div className="flex-1 overflow-y-auto p-4 lg:p-6 space-y-4">
+    <div
+      ref={scrollContainerRef}
+      onScroll={onScroll}
+      className="flex-1 overflow-y-auto p-4 lg:p-6 space-y-4"
+    >
+      {isFetchingOlder && (
+        <div className="flex items-center justify-center gap-2 py-2 text-xs text-gray-400">
+          <Loader2 className="animate-spin h-4 w-4 text-blue-500" />
+          Loading older messages...
+        </div>
+      )}
       {isLoadingHistory ? (
         <div className="flex flex-col items-center justify-center h-full text-xs text-gray-400">
           <Loader2 className="animate-spin h-6 w-6 text-blue-500 mb-2" />

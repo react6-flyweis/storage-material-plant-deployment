@@ -165,7 +165,10 @@ const ShipperQuotationView: React.FC = () => {
         <div className="relative">
           <FilterDropdown
             activeTab={statusFilter}
-            onTabChange={setStatusFilter}
+            onTabChange={(val) => {
+              setStatusFilter(val);
+              setCurrentPage(1);
+            }}
             options={[
               { label: "Select Status", value: "Select Status" },
               { label: "Completed", value: "all" },

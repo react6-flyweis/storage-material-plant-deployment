@@ -659,9 +659,13 @@ const CarrierDetailsView: React.FC = () => {
                 <Pagination
                   currentPage={currentPage}
                   totalItems={carrierData.freightHistory.length}
+                  itemsPerPage={rowsPerPage}
                   rowsPerPage={rowsPerPage}
                   onPageChange={setCurrentPage}
-                  onRowsPerPageChange={setRowsPerPage}
+                  onRowsPerPageChange={(rows) => {
+                    setRowsPerPage(rows);
+                    setCurrentPage(1);
+                  }}
                 />
               </div>
             </div>

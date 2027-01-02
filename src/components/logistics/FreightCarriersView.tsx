@@ -15,6 +15,7 @@ import Button from "../common_component/Button";
 import PageWrapper from "../common_component/PageWrapper";
 import CommonStatusBadge from "../common_component/CommonStatusBadge";
 import FreightFilterModal from "../delivery/FreightFilterModal";
+import Pagination from "../Pagination";
 import {
   useGetPlantCarriersQuery,
   type PlantCarrier,
@@ -75,15 +76,17 @@ const getStatusVariant = (status: string) => {
 const FreightCarriersView: React.FC = () => {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(20);
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
 
   const queryArgs = useMemo(
     () => ({
       search: searchTerm.trim() || undefined,
-      page: 1,
-      limit: 20,
+      page: currentPage,
+      limit: rowsPerPage,
     }),
-    [searchTerm],
+    [searchTerm, currentPage, rowsPerPage],
   );
 
   const {
@@ -166,7 +169,10 @@ const FreightCarriersView: React.FC = () => {
             type="text"
             placeholder="Search by carrier name, contact, email, or phone..."
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setCurrentPage(1);
+            }}
             className="w-full min-w-50 pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition-all placeholder:text-gray-400"
           />
         </div>
@@ -340,6 +346,21 @@ const FreightCarriersView: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {(carriersResponse?.total ?? 0) > 0 && (
+        <Pagination
+          totalItems={carriersResponse?.total ?? 0}
+          itemsPerPage={rowsPerPage}
+          currentPage={currentPage}
+          onPageChange={setCurrentPage}
+          rowsPerPage={rowsPerPage}
+          rowsPerPageOptions={[10, 20, 50]}
+          onRowsPerPageChange={(rows) => {
+            setRowsPerPage(rows);
+            setCurrentPage(1);
+          }}
+        />
+      )}
 
       <FreightFilterModal
         isOpen={isFilterModalOpen}

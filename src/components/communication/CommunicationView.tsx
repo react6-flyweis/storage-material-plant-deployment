@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
 import { useAppSelector } from "@/redux/hooks";
 import type { RootState } from "@/redux/store";
 import { useSocket } from "@/context/useSocket";
@@ -6,7 +6,9 @@ import {
   useGetUsersQuery,
   useGetConversationsQuery,
   useGetDirectMessagesQuery,
+  useLazyGetDirectMessagesQuery,
   useGetGroupMessagesQuery,
+  useLazyGetGroupMessagesQuery,
   useGetGroupDetailsQuery,
 } from "@/redux/api/teamChatApi";
 import { useGetPresignedUrlMutation } from "@/redux/api/uploadApi";
@@ -55,7 +57,22 @@ const CommunicationView: React.FC = () => {
   const [liveMessages, setLiveMessages] = useState<TeamMessage[]>([]);
   const [typingUsers, setTypingUsers] = useState<Record<string, { isTyping: boolean; name: string }>>({});
 
+  // Infinite loading pagination state for message history
+  const [messagePage, setMessagePage] = useState(1);
+  const [olderMessagesState, setOlderMessagesState] = useState<{
+    chatKey: string;
+    messages: TeamMessage[];
+    hasMore: boolean | null;
+  }>({ chatKey: "", messages: [], hasMore: null });
+  const [isFetchingOlder, setIsFetchingOlder] = useState(false);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const isPrependingRef = useRef(false);
+  const prevScrollHeightRef = useRef(0);
+  const prevScrollTopRef = useRef(0);
+  const shouldScrollAutoRef = useRef(true);
+  const activeChatKeyRef = useRef("");
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [getPresignedUrl] = useGetPresignedUrlMutation();
 
@@ -63,12 +80,17 @@ const CommunicationView: React.FC = () => {
   const { data: usersData, isLoading: isLoadingUsers } = useGetUsersQuery();
   const { data: conversationsData, isLoading: isLoadingConversations } = useGetConversationsQuery();
 
-  // Active chat message history queries
+  // Active chat message history queries (page 1 via subscription, older pages via lazy query)
   const isDirectActive = activeChat?.type === "direct" && Boolean(activeChat.id);
   const isGroupActive = activeChat?.type === "group" && Boolean(activeChat.id);
+  const currentChatKey = activeChat ? `${activeChat.type}:${activeChat.id}:${activeTab}` : "";
+
+  useEffect(() => {
+    activeChatKeyRef.current = currentChatKey;
+  }, [currentChatKey]);
 
   const {
-    data: directHistoryData,
+    currentData: directHistoryData,
     isLoading: isLoadingDirectHistory,
   } = useGetDirectMessagesQuery(
     { userId: activeChat?.id || "", page: 1, limit: 50 },
@@ -76,12 +98,15 @@ const CommunicationView: React.FC = () => {
   );
 
   const {
-    data: groupHistoryData,
+    currentData: groupHistoryData,
     isLoading: isLoadingGroupHistory,
   } = useGetGroupMessagesQuery(
     { groupId: activeChat?.id || "", page: 1, limit: 50 },
     { skip: !isGroupActive }
   );
+
+  const [fetchOlderDirectMessages] = useLazyGetDirectMessagesQuery();
+  const [fetchOlderGroupMessages] = useLazyGetGroupMessagesQuery();
 
   const {
     data: groupDetails,
@@ -90,16 +115,45 @@ const CommunicationView: React.FC = () => {
     skip: !isGroupActive,
   });
 
-  // Merge historical messages with live socket messages
+  const activeHistoryData = isDirectActive
+    ? directHistoryData
+    : isGroupActive
+    ? groupHistoryData
+    : undefined;
+  const isLoadingHistory = isLoadingDirectHistory || isLoadingGroupHistory;
+
+  const hasMoreMessages = useMemo(() => {
+    if (olderMessagesState.chatKey === currentChatKey && olderMessagesState.hasMore !== null) {
+      return olderMessagesState.hasMore;
+    }
+    if (!activeHistoryData) return false;
+    if (typeof activeHistoryData.hasMore === "boolean") {
+      return activeHistoryData.hasMore;
+    }
+    const incoming = activeHistoryData.messages || [];
+    const total = activeHistoryData.total ?? 0;
+    const page = activeHistoryData.page ?? 1;
+    const limit = activeHistoryData.limit ?? 50;
+    return total > 0 ? page * limit < total : incoming.length >= limit;
+  }, [activeHistoryData, currentChatKey, olderMessagesState]);
+
+  const resetPaginationState = useCallback(() => {
+    setMessagePage(1);
+    setOlderMessagesState({ chatKey: "", messages: [], hasMore: null });
+    setIsFetchingOlder(false);
+    isPrependingRef.current = false;
+    shouldScrollAutoRef.current = true;
+  }, []);
+
+  // Merge historical messages (page 1 + accumulated older pages) with live socket messages
   const displayedMessages = useMemo(() => {
-    const history = isDirectActive
-      ? directHistoryData?.messages || []
-      : isGroupActive
-      ? groupHistoryData?.messages || []
-      : [];
+    const pageOneMessages = activeHistoryData?.messages || [];
+    const olderMessages =
+      olderMessagesState.chatKey === currentChatKey ? olderMessagesState.messages : [];
 
     const map = new Map<string, TeamMessage>();
-    history.forEach((m) => map.set(m._id, m));
+    olderMessages.forEach((m) => map.set(m._id, m));
+    pageOneMessages.forEach((m) => map.set(m._id, m));
     liveMessages.forEach((m) => {
       // replace optimistic or append
       const existingTempKey = Array.from(map.keys()).find(
@@ -117,20 +171,111 @@ const CommunicationView: React.FC = () => {
     return Array.from(map.values()).sort(
       (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
     );
-  }, [isDirectActive, isGroupActive, directHistoryData, groupHistoryData, liveMessages]);
+  }, [activeHistoryData, olderMessagesState, currentChatKey, liveMessages]);
 
-  // Auto scroll to bottom
+  // Scroll handling: preserve position when prepending older messages, otherwise scroll to bottom
   const scrollToBottom = (behavior: ScrollBehavior = "smooth") => {
     messagesEndRef.current?.scrollIntoView({ behavior });
   };
 
-  useEffect(() => {
-    scrollToBottom("auto");
-  }, [activeChat?.id]);
+  useLayoutEffect(() => {
+    const container = scrollContainerRef.current;
+    if (isPrependingRef.current && container) {
+      const heightDiff = container.scrollHeight - prevScrollHeightRef.current;
+      if (heightDiff > 0) {
+        container.scrollTop = prevScrollTopRef.current + heightDiff;
+        isPrependingRef.current = false;
+      }
+      return;
+    }
 
-  useEffect(() => {
-    scrollToBottom("smooth");
+    if (displayedMessages.length === 0) return;
+
+    if (shouldScrollAutoRef.current) {
+      scrollToBottom("auto");
+      shouldScrollAutoRef.current = false;
+    } else {
+      scrollToBottom("smooth");
+    }
   }, [displayedMessages]);
+
+  const handleMessagesScroll = useCallback(async () => {
+    const container = scrollContainerRef.current;
+    if (!container || !activeChat) return;
+
+    if (
+      container.scrollTop <= 80 &&
+      hasMoreMessages &&
+      !isFetchingOlder &&
+      !isLoadingHistory
+    ) {
+      const nextPage = messagePage + 1;
+      const requestChatKey = currentChatKey;
+      prevScrollHeightRef.current = container.scrollHeight;
+      prevScrollTopRef.current = container.scrollTop;
+      isPrependingRef.current = true;
+      setIsFetchingOlder(true);
+
+      try {
+        const res =
+          activeChat.type === "direct"
+            ? await fetchOlderDirectMessages({
+                userId: activeChat.id,
+                page: nextPage,
+                limit: 50,
+              }).unwrap()
+            : await fetchOlderGroupMessages({
+                groupId: activeChat.id,
+                page: nextPage,
+                limit: 50,
+              }).unwrap();
+
+        if (activeChatKeyRef.current !== requestChatKey) {
+          isPrependingRef.current = false;
+          return;
+        }
+
+        const incoming = res.messages || [];
+        const total = res.total ?? 0;
+        const page = res.page ?? nextPage;
+        const limit = res.limit ?? 50;
+        const nextHasMore =
+          typeof res.hasMore === "boolean"
+            ? res.hasMore
+            : total > 0
+            ? page * limit < total
+            : incoming.length >= limit;
+
+        setMessagePage(nextPage);
+        setOlderMessagesState((prev) => {
+          const existing = prev.chatKey === requestChatKey ? prev.messages : [];
+          const map = new Map<string, TeamMessage>();
+          incoming.forEach((m) => map.set(m._id, m));
+          existing.forEach((m) => map.set(m._id, m));
+          return {
+            chatKey: requestChatKey,
+            messages: Array.from(map.values()),
+            hasMore: nextHasMore,
+          };
+        });
+      } catch {
+        isPrependingRef.current = false;
+      } finally {
+        if (activeChatKeyRef.current === requestChatKey) {
+          setIsFetchingOlder(false);
+        }
+      }
+    }
+  }, [
+    activeChat,
+    currentChatKey,
+    fetchOlderDirectMessages,
+    fetchOlderGroupMessages,
+    hasMoreMessages,
+    isFetchingOlder,
+    isLoadingHistory,
+    messagePage,
+  ]);
 
   // Join / Leave channel lifecycle
   useEffect(() => {
@@ -379,7 +524,10 @@ const CommunicationView: React.FC = () => {
         currentUser={currentUser}
         isConnected={isConnected}
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={(tab) => {
+          setActiveTab(tab);
+          resetPaginationState();
+        }}
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
         activeChat={activeChat}
@@ -389,6 +537,7 @@ const CommunicationView: React.FC = () => {
           setTypingUsers({});
           setErrorBanner(null);
           setIsDrawerOpen(false);
+          resetPaginationState();
         }}
         conversations={conversationsData || []}
         isLoadingConversations={isLoadingConversations}
@@ -410,10 +559,13 @@ const CommunicationView: React.FC = () => {
 
             <ChatMessageList
               messages={displayedMessages}
-              isLoadingHistory={isLoadingDirectHistory || isLoadingGroupHistory}
+              isLoadingHistory={isLoadingHistory && displayedMessages.length === 0}
+              isFetchingOlder={isFetchingOlder}
               currentUserId={currentUser?._id}
               currentUserName={currentUser?.name}
               messagesEndRef={messagesEndRef}
+              scrollContainerRef={scrollContainerRef}
+              onScroll={handleMessagesScroll}
             />
 
             <ChatInputBar
@@ -459,6 +611,7 @@ const CommunicationView: React.FC = () => {
           setTypingUsers({});
           setErrorBanner(null);
           setIsDrawerOpen(false);
+          resetPaginationState();
         }}
         currentUserId={currentUser?._id}
       />

@@ -208,13 +208,19 @@ const UploadedBOMFilesView: React.FC = () => {
               type="text"
               placeholder="Search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
               className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#E2E8F0] rounded-[8px] text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/10 transition-all placeholder:text-[#919EAB]"
             />
           </div>
           <FilterDropdown
             activeTab={projectFilter}
-            onTabChange={setProjectFilter}
+            onTabChange={(val) => {
+              setProjectFilter(val);
+              setCurrentPage(1);
+            }}
             options={projectOptions}
             label="Filter"
           />
@@ -370,6 +376,7 @@ const UploadedBOMFilesView: React.FC = () => {
       <Pagination
         currentPage={currentPage}
         totalItems={total}
+        itemsPerPage={rowsPerPage}
         rowsPerPage={rowsPerPage}
         onPageChange={setCurrentPage}
         onRowsPerPageChange={(rows) => {

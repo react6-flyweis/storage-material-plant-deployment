@@ -532,7 +532,10 @@ const VendorDetailsView: React.FC = () => {
               totalItems={purchaseHistory.length}
               itemsPerPage={rowsPerPage}
               rowsPerPage={rowsPerPage}
-              onRowsPerPageChange={setRowsPerPage}
+              onRowsPerPageChange={(rows) => {
+                setRowsPerPage(rows);
+                setCurrentPage(1);
+              }}
             />
           </div>
 
