@@ -561,7 +561,10 @@ const MaterialRequestView: React.FC = () => {
               <div className="relative">
                 <select
                   value={orderDateFilter}
-                  onChange={(e) => setOrderDateFilter(e.target.value)}
+                  onChange={(e) => {
+                    setOrderDateFilter(e.target.value);
+                    setOrderCurrentPage(1);
+                  }}
                   className="appearance-none border border-[#E2E8F0] rounded-xl px-3.5 py-1.5 pr-8 text-sm text-[#212B36] bg-white hover:border-gray-300 focus:outline-none cursor-pointer"
                 >
                   <option value="all">Date : 7 April 2026</option>
@@ -612,7 +615,10 @@ const MaterialRequestView: React.FC = () => {
                 type="text"
                 placeholder="Search"
                 value={orderSearchTerm}
-                onChange={(e) => setOrderSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setOrderSearchTerm(e.target.value);
+                  setOrderCurrentPage(1);
+                }}
                 className="pl-9 pr-3 py-1.5 bg-white border border-[#E2E8F0] rounded-xl text-sm text-[#212B36] placeholder-gray-400 focus:outline-none focus:border-blue-500 w-full sm:w-64 transition-all"
               />
             </div>
@@ -790,7 +796,10 @@ const MaterialRequestView: React.FC = () => {
                   type="text"
                   placeholder="Search"
                   value={mismatchSearchTerm}
-                  onChange={(e) => setMismatchSearchTerm(e.target.value)}
+                  onChange={(e) => {
+                    setMismatchSearchTerm(e.target.value);
+                    setMismatchCurrentPage(1);
+                  }}
                   className="pl-9 pr-3 py-1.5 bg-white border border-[#E2E8F0] rounded-xl text-sm text-[#212B36] placeholder-gray-400 focus:outline-none focus:border-blue-500 w-full sm:w-64 transition-all"
                 />
               </div>
@@ -822,7 +831,10 @@ const MaterialRequestView: React.FC = () => {
               <div className="relative">
                 <select
                   value={mismatchDateFilter}
-                  onChange={(e) => setMismatchDateFilter(e.target.value)}
+                  onChange={(e) => {
+                    setMismatchDateFilter(e.target.value);
+                    setMismatchCurrentPage(1);
+                  }}
                   className="appearance-none border border-[#E2E8F0] rounded-xl px-3.5 py-1.5 pr-8 text-sm text-[#212B36] bg-white hover:border-gray-300 focus:outline-none cursor-pointer"
                 >
                   <option value="all">Date : 7 April 2026</option>

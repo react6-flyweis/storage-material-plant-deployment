@@ -9,6 +9,7 @@ import PageWrapper from "../common_component/PageWrapper";
 import CostingTable from "./CostingTable";
 import PartCostModal from "./PartCostModal";
 import SuccessModal from "../common_component/SuccessModal";
+import Pagination from "../Pagination";
 import { useGetBOMDetailsQuery, useUpdateBOMItemPriceMutation } from "@/redux/api/projectApi";
 
 const SORT_OPTIONS = [
@@ -31,6 +32,8 @@ const MissingItemCostListView: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [filterType, setFilterType] = useState("");
   const [quickSort, setQuickSort] = useState("latest");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(20);
   const [selectedRows, setSelectedRows] = useState<(string | number)[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedPart, setSelectedPart] = useState<any>(null);
@@ -45,8 +48,8 @@ const MissingItemCostListView: React.FC = () => {
     {
       jobId: id || "",
       filter: "unpriced",
-      page: 1,
-      limit: 100,
+      page: currentPage,
+      limit: rowsPerPage,
     },
     { skip: !id }
   );
@@ -262,13 +265,19 @@ const MissingItemCostListView: React.FC = () => {
             type="text"
             placeholder="Search"
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setCurrentPage(1);
+            }}
             className="w-full pl-9 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#155DFC]/20 transition-all placeholder:text-gray-400"
           />
         </div>
         <FilterDropdown
           activeTab={filterType}
-          onTabChange={setFilterType}
+          onTabChange={(val) => {
+            setFilterType(val);
+            setCurrentPage(1);
+          }}
           options={FILTER_OPTIONS}
           icon
         />
@@ -298,6 +307,20 @@ const MissingItemCostListView: React.FC = () => {
           actionLabel="Add"
           isMissingView={true}
         />
+        {(data?.total ?? 0) > 0 && (
+          <Pagination
+            totalItems={data?.total ?? 0}
+            itemsPerPage={rowsPerPage}
+            currentPage={currentPage}
+            onPageChange={setCurrentPage}
+            rowsPerPage={rowsPerPage}
+            rowsPerPageOptions={[10, 20, 50, 100]}
+            onRowsPerPageChange={(rows) => {
+              setRowsPerPage(rows);
+              setCurrentPage(1);
+            }}
+          />
+        )}
       </div>
 
       <PartCostModal

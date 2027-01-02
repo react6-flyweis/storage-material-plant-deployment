@@ -133,13 +133,19 @@ const AllProjectsView = () => {
               type="text" 
               placeholder="Search" 
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
               className="w-full pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E51A4]/10 transition-all"
             />
           </div>
           <FilterDropdown 
             activeTab={activeTab} 
-            onTabChange={setActiveTab} 
+            onTabChange={(val) => {
+              setActiveTab(val);
+              setCurrentPage(1);
+            }} 
             options={filterOptions} 
           />
         </div>
@@ -244,6 +250,7 @@ const AllProjectsView = () => {
       <Pagination 
         currentPage={currentPage}
         totalItems={filteredProjects.length}
+        itemsPerPage={rowsPerPage}
         rowsPerPage={rowsPerPage}
         onPageChange={setCurrentPage}
         onRowsPerPageChange={(rows) => {
